@@ -83,11 +83,18 @@ jobs:
           cd ks
           make ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- M=drivers/md modules -j$(nproc)
 
+      - name: Build mdshim (re-export trimmed block symbols)
+        run: |
+          export PATH=/opt/clang12/bin:$PATH
+          make -C ks ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- M=$PWD/shim modules -j$(nproc)
+          ls -lh shim/mdshim.ko
+
       - name: Package and inspect
         run: |
           export PATH=/opt/clang12/bin:$PATH
           mkdir -p out
           cp ks/drivers/md/*.ko out/ 2>/dev/null || true
+          cp shim/mdshim.ko out/ 2>/dev/null || true
           for f in out/*.ko; do
             echo "===== $f ====="
             grep -ao "vermagic=[ -~]*" "$f" | head -1

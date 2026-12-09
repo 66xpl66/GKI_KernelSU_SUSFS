@@ -1,0 +1,102 @@
+name: Build MD modules (Fuutao ABI aligned)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: 安装依赖
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bc bison flex libssl-dev libelf-dev zip clang lld llvm
+
+      - name: 拉取 Android 5.10.237 源码
+        run: |
+          git clone --depth 1 --branch android12-5.10-2025-06_r4 \
+            https://github.com/aosp-mirror/kernel_common.git ks
+          cd ks
+          echo "=== 源码版本 ==="
+          sed -n '1,6p' Makefile
+
+      - name: 应用 Fuutao 内核配置并打开 MD 模块
+        run: |
+          cd ks
+          cp ../fuutao.config .config
+          ./scripts/config --module BLK_DEV_MD
+          ./scripts/config --module MD_LINEAR
+          ./scripts/config --module MD_RAID0
+          ./scripts/config --module MD_RAID1
+          ./scripts/config --module MD_RAID10
+          ./scripts/config --module MD_RAID456
+          ./scripts/config --enable MD_AUTODETECT
+          make ARCH=arm64 LLVM=1 olddefconfig
+          echo "===== ABI 关键项校验（必须与 Fuutao 一致） ====="
+          for k in CFI_CLANG SYSFS UNUSED_SYMBOLS GENERIC_BUG KALLSYMS SMP TRACEPOINTS TREE_SRCU BPF_EVENTS JUMP_LABEL TRACING EVENT_TRACING KPROBES MODULE_UNLOAD MODVERSIONS BLK_DEV_MD MD_LINEAR MD_RAID0 MD_RAID1 MD_RAID10 MD_RAID456; do
+            printf "%-22s %s\n" "$k" "$(grep -E "^CONFIG_$k=" .config | head -1)"
+          done
+          echo "--- 以下应为 not set ---"
+          grep -E "^# CONFIG_(CFI_CLANG|UNUSED_SYMBOLS|MODULE_SIG|LIVEPATCH) is not set" .config || true
+
+      - name: modules_prepare
+        run: |
+          cd ks
+          make ARCH=arm64 LLVM=1 modules_prepare -j$(nproc)
+
+      - name: 编译 drivers/md
+        run: |
+          cd ks
+          make ARCH=arm64 LLVM=1 M=drivers/md modules -j$(nproc) KCFLAGS="-Wno-error"
+
+      - name: 编译 ABI 预检模块
+        run: |
+          cd ks
+          mkdir -p abicheck
+          cat > abicheck/Makefile <<'EOF'
+obj-m := abicheck.o
+EOF
+          cat > abicheck/abicheck.c <<'EOF'
+#include <linux/module.h>
+#include <linux/kernel.h>
+
+static int __init abicheck_init(void)
+{
+	pr_info("ABICHECK_OK struct_module_init_called\n");
+	return 0;
+}
+
+static void __exit abicheck_exit(void)
+{
+	pr_info("ABICHECK exit\n");
+}
+
+module_init(abicheck_init);
+module_exit(abicheck_exit);
+MODULE_LICENSE("GPL");
+MODULE_DESCRIPTION("ABI layout probe");
+EOF
+          make ARCH=arm64 LLVM=1 M=abicheck modules KCFLAGS="-Wno-error"
+          ls -l abicheck/*.ko
+
+      - name: 打包并检查产物
+        run: |
+          mkdir -p out
+          cp ks/drivers/md/*.ko out/ 2>/dev/null || true
+          cp ks/abicheck/abicheck.ko out/ 2>/dev/null || true
+          for f in out/*.ko; do
+            echo "===== $f ====="
+            grep -ao "vermagic=[ -~]*" "$f" | head -1
+            llvm-readelf -S "$f" 2>/dev/null | grep -E "this_module" || true
+          done
+          ls -lh out
+          cd out && zip -r ../md-fuutao.zip *.ko
+
+      - name: 上传产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: md-fuutao-abi-aligned
+          path: md-fuutao.zip

@@ -63,7 +63,7 @@ jobs:
           ./scripts/config --enable MD_AUTODETECT
           ./scripts/config --disable TRIM_UNUSED_KSYMS
           ./scripts/config --disable LOCALVERSION_AUTO
-          make ARCH=arm64 LLVM=1 olddefconfig
+          make ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- olddefconfig
           echo "===== ABI critical options ====="
           for k in CFI_CLANG SYSFS UNUSED_SYMBOLS GENERIC_BUG KALLSYMS SMP TRACEPOINTS TREE_SRCU BPF_EVENTS JUMP_LABEL TRACING EVENT_TRACING KPROBES MODULE_UNLOAD MODVERSIONS BLK_DEV_MD MD_LINEAR MD_RAID0 MD_RAID1 MD_RAID10 MD_RAID456; do
             printf "%-24s %s\n" "$k" "$(grep -E "^CONFIG_$k=" .config | head -1)"
@@ -75,13 +75,13 @@ jobs:
         run: |
           export PATH=/opt/clang12/bin:$PATH
           cd ks
-          make ARCH=arm64 LLVM=1 modules_prepare -j$(nproc) KCFLAGS="-Wno-error"
+          make ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- modules_prepare -j$(nproc)
 
       - name: Build drivers/md
         run: |
           export PATH=/opt/clang12/bin:$PATH
           cd ks
-          make ARCH=arm64 LLVM=1 M=drivers/md modules -j$(nproc) KCFLAGS="-Wno-error"
+          make ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- M=drivers/md modules -j$(nproc)
 
       - name: Package and inspect
         run: |

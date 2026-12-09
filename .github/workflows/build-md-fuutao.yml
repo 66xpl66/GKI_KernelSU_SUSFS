@@ -33,6 +33,8 @@ jobs:
           ./scripts/config --module MD_RAID10
           ./scripts/config --module MD_RAID456
           ./scripts/config --enable MD_AUTODETECT
+          ./scripts/config --disable TRIM_UNUSED_KSYMS
+          ./scripts/config --disable LOCALVERSION_AUTO
           make ARCH=arm64 LLVM=1 olddefconfig
           echo "===== ABI critical options ====="
           for k in CFI_CLANG SYSFS UNUSED_SYMBOLS GENERIC_BUG KALLSYMS SMP TRACEPOINTS TREE_SRCU BPF_EVENTS JUMP_LABEL TRACING EVENT_TRACING KPROBES MODULE_UNLOAD MODVERSIONS BLK_DEV_MD MD_LINEAR MD_RAID0 MD_RAID1 MD_RAID10 MD_RAID456; do

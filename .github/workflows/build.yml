@@ -1038,6 +1038,34 @@ jobs:
           enable_config_if_defined CONFIG_NETFILTER_XT_TARGET_REJECT
           enable_config_if_defined CONFIG_IP_NF_TARGET_REJECT
 
+          # ===== fnOS 存储空间依赖（Goldzxcbug/Droidspaces-rootfs-Desktop-builder FnOS 分支硬性要求）=====
+          # fnOS 建存储空间强制走 md，缺 BLK_DEV_MD 则「创建存储空间」直接失败
+          enable_config CONFIG_MD
+          enable_config CONFIG_BLK_DEV_MD
+          enable_config CONFIG_MD_LINEAR
+          enable_config CONFIG_MD_RAID0
+          enable_config CONFIG_MD_RAID1
+          enable_config CONFIG_MD_RAID10
+          enable_config CONFIG_MD_RAID456
+          enable_config CONFIG_MD_AUTODETECT
+          enable_config CONFIG_MD_FAULTY
+          # device-mapper：fnOS 存储池 / LVM 卷组
+          enable_config CONFIG_BLK_DEV_DM
+          enable_config CONFIG_DM_CRYPT
+          enable_config CONFIG_DM_SNAPSHOT
+          enable_config CONFIG_DM_MIRROR
+          enable_config CONFIG_DM_ZERO
+          enable_config CONFIG_DM_THIN_PROVISIONING
+          # 文件系统与网络共享（影视库扫 NAS 用 CIFS/NFS）
+          enable_config CONFIG_BTRFS_FS
+          enable_config CONFIG_CIFS
+          enable_config CONFIG_NFS_FS
+          enable_config CONFIG_NFS_V4
+          enable_config CONFIG_NFSD
+          enable_config CONFIG_NFSD_V4
+          enable_config CONFIG_LOCKD
+          enable_config CONFIG_SUNRPC
+
           echo "Droidspaces 集成完成"
 
           echo "GKI6.6 普通用户联网专用配置 (Droidspaces)"

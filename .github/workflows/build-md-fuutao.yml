@@ -13,7 +13,16 @@ jobs:
       - name: Install deps
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq bc bison flex libssl-dev libelf-dev zip clang lld llvm
+          sudo apt-get install -y -qq bc bison flex libssl-dev libelf-dev zip xz-utils
+
+      - name: Install clang 12 toolchain
+        run: |
+          cd /opt
+          sudo curl -sL --retry 3 -o clang12.tar.xz https://github.com/llvm/llvm-project/releases/download/llvmorg-12.0.1/clang+llvm-12.0.1-x86_64-linux-gnu-ubuntu-20.04.tar.xz
+          sudo tar xf clang12.tar.xz
+          sudo mv clang+llvm-12.0.1-x86_64-linux-gnu-ubuntu-20.04 clang12
+          /opt/clang12/bin/clang --version
+          /opt/clang12/bin/ld.lld --version
 
       - name: Clone Android 5.10.237 source
         run: |
@@ -24,6 +33,7 @@ jobs:
 
       - name: Apply Fuutao config and enable MD as modules
         run: |
+          export PATH=/opt/clang12/bin:$PATH
           cd ks
           cp ../fuutao.config .config
           ./scripts/config --module BLK_DEV_MD
@@ -45,16 +55,19 @@ jobs:
 
       - name: modules_prepare
         run: |
+          export PATH=/opt/clang12/bin:$PATH
           cd ks
-          make ARCH=arm64 LLVM=1 modules_prepare -j$(nproc)
+          make ARCH=arm64 LLVM=1 modules_prepare -j$(nproc) KCFLAGS="-Wno-error"
 
       - name: Build drivers/md
         run: |
+          export PATH=/opt/clang12/bin:$PATH
           cd ks
           make ARCH=arm64 LLVM=1 M=drivers/md modules -j$(nproc) KCFLAGS="-Wno-error"
 
       - name: Package and inspect
         run: |
+          export PATH=/opt/clang12/bin:$PATH
           mkdir -p out
           cp ks/drivers/md/*.ko out/ 2>/dev/null || true
           for f in out/*.ko; do

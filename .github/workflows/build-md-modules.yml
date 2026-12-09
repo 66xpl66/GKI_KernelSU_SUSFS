@@ -1,0 +1,83 @@
+name: Build MD modules for 5.10 GKI
+
+# 目的：在不重编内核的前提下，单独产出 md raid 内核模块（md-mod.ko / linear.ko / raid1.ko 等），
+# 供 insmod 到 5.10.237-Fuutao 内核上，使 fnOS 能创建存储空间。
+# 背景：该内核 CONFIG_BLK_DEV_MD is not set，且 /vendor/lib/modules 无 md 相关 .ko；
+#       但实际加载的 vendor_dlkm 模块 vermagic 为 5.10.160-gki 而内核为 5.10.237-Fuutao，
+#       说明该内核未严格校验 vermagic，故用 AOSP 同源 5.10 源码编译即可。
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "AOSP kernel/common 分支"
+        required: false
+        default: "android12-5.10"
+
+permissions:
+  contents: read
+
+jobs:
+  build-md:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - name: 安装编译依赖
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential bc bison flex \
+            libssl-dev libelf-dev gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu \
+            python3 xz-utils zip
+
+      - name: 拉取 AOSP 5.10 内核源码
+        run: |
+          git clone --depth 1 -b "${{ inputs.branch }}" \
+            https://android.googlesource.com/kernel/common ksrc
+          cd ksrc && git log --oneline -1 && echo "--- Makefile 版本 ---" && head -5 Makefile
+
+      - name: 配置 md 为模块
+        working-directory: ksrc
+        run: |
+          export ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-
+          make gki_defconfig
+          ./scripts/config \
+            -e MD \
+            -m BLK_DEV_MD \
+            -m MD_LINEAR \
+            -m MD_RAID0 \
+            -m MD_RAID1 \
+            -m MD_RAID10 \
+            -m MD_FAULTY
+          make olddefconfig
+          echo "=== 关键配置 ==="
+          grep -E "^CONFIG_(MD|BLK_DEV_MD|MD_LINEAR|MD_RAID0|MD_RAID1|MD_RAID10|MD_FAULTY)=" .config || true
+
+      - name: modules_prepare
+        working-directory: ksrc
+        run: |
+          export ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-
+          make -j"$(nproc)" modules_prepare 2>&1 | tail -20
+
+      - name: 编译 drivers/md 模块
+        working-directory: ksrc
+        run: |
+          export ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-
+          make -j"$(nproc)" M=drivers/md modules 2>&1 | tail -60
+          echo "=== 产物 ==="
+          find drivers/md -name "*.ko" -exec ls -lh {} \;
+
+      - name: 打包
+        run: |
+          mkdir -p out
+          find ksrc/drivers/md -name "*.ko" -exec cp {} out/ \;
+          ls -lh out/
+          cd out && zip -r ../md-modules-5.10.zip . && cd ..
+          echo "=== vermagic 检查 ==="
+          for f in out/*.ko; do echo "-- $f"; grep -ao "vermagic=[ -~]*" "$f" | head -1; done
+
+      - name: 上传产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: md-modules-5.10
+          path: md-modules-5.10.zip
+          if-no-files-found: error

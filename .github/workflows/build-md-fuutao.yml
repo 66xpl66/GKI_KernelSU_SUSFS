@@ -14,13 +14,31 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq bc bison flex libssl-dev libelf-dev zip xz-utils
+          sudo apt-get install -y -qq libtinfo5 || echo "libtinfo5 不可用，继续"
 
-      - name: Install clang 12 toolchain
+      - name: Install clang 12 toolchain (AOSP r416183b)
         run: |
-          cd /opt
-          sudo curl -sL --retry 3 -o clang12.tar.xz https://github.com/llvm/llvm-project/releases/download/llvmorg-12.0.1/clang+llvm-12.0.1-x86_64-linux-gnu-ubuntu-20.04.tar.xz
-          sudo tar xf clang12.tar.xz
-          sudo mv clang+llvm-12.0.1-x86_64-linux-gnu-ubuntu-20.04 clang12
+          sudo mkdir -p /opt/clang12
+          AOSP_URL="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/android12-release/clang-r416183b.tar.gz"
+          LLVM_URL="https://github.com/llvm/llvm-project/releases/download/llvmorg-12.0.1/clang+llvm-12.0.1-x86_64-linux-gnu-ubuntu-16.04.tar.xz"
+          ok=0
+          for U in "$AOSP_URL" "$LLVM_URL"; do
+            echo "尝试下载: $U"
+            if sudo curl -sL --retry 3 --retry-delay 3 --max-time 600 "$U" -o /tmp/clang12.pkg && [ "$(stat -c%s /tmp/clang12.pkg)" -gt 50000000 ]; then
+              echo "已下载 $(stat -c%s /tmp/clang12.pkg) 字节"
+              if sudo tar xf /tmp/clang12.pkg -C /opt/clang12 2>/dev/null; then
+                if [ -x /opt/clang12/bin/clang ]; then ok=1; break; fi
+              fi
+            fi
+            echo "::warning::该源失败，换下一个"
+          done
+          if [ "$ok" != "1" ]; then
+            # LLVM tarball 带顶层目录，展平一次
+            sudo find /opt/clang12 -maxdepth 2 -name clang -type f -path '*/bin/*' -exec dirname {} \; | head -1
+            T=$(sudo find /opt/clang12 -maxdepth 3 -type d -name 'clang+llvm*' | head -1)
+            if [ -n "$T" ]; then sudo cp -a "$T"/. /opt/clang12/; fi
+          fi
+          test -x /opt/clang12/bin/clang || { echo "::error::clang 安装失败"; exit 1; }
           /opt/clang12/bin/clang --version
           /opt/clang12/bin/ld.lld --version
 
